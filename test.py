@@ -3,12 +3,19 @@ import sqlite3
 import threading
 import os 
 from db_manager import DatabaseManager
-from main import producer_job, lyric_queue, BlueskyPlatform
+from main import producer_job, lyric_queue, BlueskyPlatform, MastodonPlatform
 
 class TestBot(unittest.TestCase):
     def setUp(self):
         #run before every test case
         self.db_path = "test_temp.db"
+
+        if os.path.exists(self.db_path):    
+            try:
+                os.remove(self.db_path)
+            except PermissionError:
+                pass
+
         self.db = DatabaseManager(self.db_path)
         self.db.create_table()
     
@@ -24,13 +31,15 @@ class TestBot(unittest.TestCase):
         print("[Clean up] Temporary in-memory database deleted successfully")
 
     def test_create_table(self):
-        with sqlite3.connect(self.db_path) as con:
+        con = sqlite3.connect(self.db_path)
+        try:
             cur = con.cursor()
             cur.execute("PRAGMA table_info(posts);")
             result = cur.fetchall()
+        finally:
+            con.close()  # ADD THIS
 
         self.assertEqual(len(result), 2, "Table should have exactly 2 columns")
-
         self.assertEqual(result[0][1], "id", "First column should be 'id'")
         self.assertEqual(result[1][1], "post_text", "Second column should be 'post_text'")
 
@@ -96,6 +105,19 @@ class TestBot(unittest.TestCase):
                     os.environ["BLUESKY_USERNAME"] = old_username
             if old_password is not None:
                     os.environ["BLUESKY_PASSWORD"] = old_password
+
+    def test_mastodon_missing_credentials(self):
+        old_token = os.environ.get("MASTODON_ACCESS_TOKEN")
+
+        os.environ.pop("MASTODON_ACCESS_TOKEN", None)
+
+        try:
+            bot = MastodonPlatform()
+            login_result = bot.login()
+            self.assertFalse(login_result, "Mastodon login should return False when access token is missing")
+        finally:
+            if old_token is not None:
+                os.environ["MASTODON_ACCESS_TOKEN"] = old_token
 
         
 

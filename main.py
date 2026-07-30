@@ -5,6 +5,7 @@ import os
 from abc import ABC, abstractmethod
 from db_manager import DatabaseManager
 from atproto import Client
+from mastodon import Mastodon
 
 lyric_queue = queue.Queue()
 db_lock = threading.Lock()
@@ -36,20 +37,56 @@ class BlueskyPlatform(SocialMediaPlatform):
             return False
         try:
             self.client.login(self.__username, self.__password)
-            print("Logged into Bluesky successfully.")
+            print("[Bluesky] Logged successfully.")
             return True
         except Exception as e:
-            print(f"Bluesky login failed: {e}")
+            print(f"[Bluesky] Login failed: {e}")
             return False
         
     def post(self, content):
         try:
             self.client.send_post(text=content)
-            print("Posted to Bluesky successfully.")
+            print("[Bluesky] Posted successfully.")
             return True
         except Exception as e:
-            print(f"Failed to post to Bluesky: {e}")
+            print(f"[Bluesky] Failed to post: {e}")
             return False
+
+class MastodonPlatform(SocialMediaPlatform):
+    def __init__(self):
+        # encapsulation: double underscores hide credential inside the class. from github secrets
+        self.__access_token = os.environ.get("MASTODON_ACCESS_TOKEN")
+        self.__api_base_url = os.environ.get("MASTODON_API_BASE_URL", "https://mastodon.social")
+        self.client = None
+    
+    def login(self):
+        if not self.__access_token:
+            print("Error: Mastodon credentials missing from environment.")
+            return False
+        try:
+            self.client = Mastodon(
+                access_token=self.__access_token,
+                api_base_url=self.__api_base_url
+            )
+            print("[Mastodon] Logged successfully.")
+            return True
+        except Exception as e:
+            print(f"[Mastodon] Login failed: {e}")
+            return False
+        
+    def post(self, content):
+        if not self.client:
+            print("[Mastodon] Cannot post: Client not initialized")
+            return False
+        try:
+            self.client.status_post(content)
+            print("[Mastodon] Posted successfully.")
+            return True
+        except Exception as e:
+            print(f"[Mastodon] Failed to post: {e}")
+            return False
+
+
 
 def producer_job(db_path):
     """Fetches from database and sends to queue"""
@@ -76,9 +113,15 @@ def consumer_job():
         return
 
     print(f"[Consumer] Fetched lyric from queue. Starting upload..") 
-    bot : SocialMediaPlatform = BlueskyPlatform()
-    if bot.login(): 
-        bot.post(text_to_post)
+
+    platforms: list[SocialMediaPlatform] = [
+        BlueskyPlatform(),
+        MastodonPlatform()
+    ]
+
+    for bot in platforms:
+        if bot.login(): 
+            bot.post(text_to_post)
 
     lyric_queue.task_done()
     
