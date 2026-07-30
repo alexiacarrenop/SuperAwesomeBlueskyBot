@@ -53,6 +53,11 @@ classDiagram
         +login()
         +post(content)
     }
+
+    class MastodonPlatform {
+        +login()
+        +post(content)
+    }
     
     class DatabaseManager {
         +get_random_post()
@@ -65,5 +70,6 @@ classDiagram
     }
 
     SocialMediaPlatform <|-- BlueskyPlatform : Plugs into the template
+    SocialMediaPlatform <|-- MastodonPlatform : Plugs into the template
     MainEngine --> DatabaseManager : Safe database fetch
     MainEngine --> SocialMediaPlatform : Passes post to the platform
